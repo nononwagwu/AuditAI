@@ -85,16 +85,27 @@ BUDGET_CAPS = {
 }
 
 
-def check_budget_caps(transactions: list[dict]) -> list[dict]:
+
+def check_budget_caps(
+    transactions: list[dict],
+    budget_caps: dict[str, float] | None = None,
+) -> list[dict]:
     """Flag categories whose cumulative spending exceeds their budget cap."""
+
+    caps = BUDGET_CAPS if budget_caps is None else {
+        str(category).strip().casefold(): float(limit)
+        for category, limit in budget_caps.items()
+    }
 
     totals = {}
 
     for transaction in transactions:
-        category = str(transaction.get("category") or "").strip().casefold()
+        category = str(
+            transaction.get("category") or ""
+        ).strip().casefold()
         amount = transaction.get("amount")
 
-        if category not in BUDGET_CAPS or amount is None:
+        if category not in caps or amount is None:
             continue
 
         totals[category] = totals.get(category, 0) + amount
@@ -102,7 +113,7 @@ def check_budget_caps(transactions: list[dict]) -> list[dict]:
     findings = []
 
     for category, total in totals.items():
-        cap = BUDGET_CAPS[category]
+        cap = caps[category]
 
         if total > cap:
             findings.append({
@@ -120,6 +131,7 @@ def check_budget_caps(transactions: list[dict]) -> list[dict]:
             })
 
     return findings
+
 
 RESTRICTED_VENDORS = {
     "giftcard store",
@@ -202,13 +214,16 @@ def check_duplicate_transactions(transactions: list[dict]) -> list[dict]:
 
     return findings
 
-def run_audit(transactions: list[dict]) -> dict:
+
+def run_audit(
+    transactions: list[dict],
+    budget_caps: dict[str, float] | None = None,
+) -> dict:
     """Run all six MVP audit rules against a batch of transactions."""
 
     findings = []
 
     for transaction in transactions:
-        # Rules that evaluate individual transactions.
         for check in (
             check_missing_data,
             check_approval_threshold,
@@ -219,11 +234,9 @@ def run_audit(transactions: list[dict]) -> dict:
             if finding is not None:
                 findings.append(finding)
 
-    # Rules that require comparing multiple transactions.
     findings.extend(check_duplicate_transactions(transactions))
-    findings.extend(check_budget_caps(transactions))
+    findings.extend(check_budget_caps(transactions, budget_caps))
 
-    # Count transactions with transaction-level findings.
     flagged_ids = {
         finding["transaction_id"]
         for finding in findings
