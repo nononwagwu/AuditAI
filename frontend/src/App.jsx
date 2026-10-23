@@ -31,7 +31,7 @@ function App() {
 
   const handleAuditComplete = useCallback(async () => {
     try {
-      const results = await fetchAuditResults()
+      const results = await fetchAuditResults(uploadedFile)
       setAuditResults(results)
       setActiveScreen('results')
     } catch (error) {
@@ -39,7 +39,7 @@ function App() {
       setAuditError(error.message)
       setActiveScreen('failed')
     }
-  }, [])
+  }, [uploadedFile])
 
   function renderScreen() {
     switch (activeScreen) {

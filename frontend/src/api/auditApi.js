@@ -31,44 +31,120 @@ const MOCK_SCENARIOS = {
   failed: MOCK_FAILED_AUDIT_RESPONSE,
 }
 
-export async function fetchAuditResults() {
+
+export async function fetchAuditResults(file) {
   const scenario = new URLSearchParams(window.location.search).get('mock')
-  return normalizeAuditResponse(MOCK_SCENARIOS[scenario] ?? MOCK_AUDIT_RESPONSE)
+
+  if (scenario === 'clean' || scenario === 'failed') {
+    return normalizeAuditResponse(MOCK_SCENARIOS[scenario])
+  }
+
+  if (!file) {
+    throw new Error('Please select an Excel file to audit.')
+  }
+
+  const formData = new FormData()
+  formData.append('file', file)
+
+  const response = await fetch('http://localhost:8000/audit/upload', {
+    method: 'POST',
+    body: formData,
+  })
+
+  const data = await response.json()
+
+  if (!response.ok) {
+    throw new Error(data.detail || 'The audit could not be completed.')
+  }
+
+  return normalizeAuditResponse(data, file.name)
 }
 
-function normalizeAuditResponse(raw) {
+
+
+  
+function normalizeAuditResponse(raw, fileName = null) {
   if (raw.status === 'failed') {
     throw new Error(raw.error?.message ?? 'The audit could not be completed.')
   }
 
-  const rulesById = Object.fromEntries(raw.rules.map((rule) => [rule.rule_id, rule]))
+  // Handle the real FastAPI backend response.
+  if (raw.total_transactions !== undefined) {
+    return {
+      auditId: null,
+      fileName,
+      completedAt: new Date().toISOString(),
+      findings: (raw.findings ?? []).map((finding, index) => {
+        const isBudgetFinding = finding.rule_id === 'BUDGET_CAP'
+        const transactionId =
+          finding.transaction_id ??
+          (isBudgetFinding ? `Category: ${finding.category}` : 'Not specified')
+
+        const amount = finding.amount ?? finding.total_spending ?? null
+
+        return {
+          id: `${finding.rule_id ?? 'FINDING'}-${index}`,
+          transactionId,
+          rule: finding.rule_name ?? finding.rule_id ?? 'Audit Finding',
+          ruleExplanation: null,
+          severity: String(finding.severity ?? 'medium').toLowerCase(),
+          description: finding.message ?? 'No description provided.',
+          amount,
+          transaction: {
+            id: transactionId,
+            date: finding.date ?? null,
+            vendor: finding.vendor ?? null,
+            amount,
+            category: finding.category ?? null,
+            approvalStatus: finding.approval_status ?? null,
+            receipt:
+              finding.receipt_attached == null
+                ? null
+                : finding.receipt_attached
+                  ? 'Attached'
+                  : 'Missing',
+            notes: isBudgetFinding
+              ? `Total spending: ${finding.total_spending}; Budget cap: ${finding.budget_cap}; Over budget by: ${finding.over_budget_by}`
+              : finding.details ?? null,
+          },
+        }
+      }),
+    }
+  }
+
+  // Keep the existing mock response format working.
+  const rulesById = Object.fromEntries(
+    (raw.rules ?? []).map((rule) => [rule.rule_id, rule]),
+  )
 
   return {
     auditId: raw.audit_id,
     fileName: raw.file_name,
     completedAt: raw.completed_at,
-    findings: raw.findings.map((finding) => {
+    findings: (raw.findings ?? []).map((finding, index) => {
       const rule = rulesById[finding.rule_id]
-      const txn = finding.transaction
+      const txn = finding.transaction ?? {}
+
       return {
-        id: finding.finding_id,
-        transactionId: txn.transaction_id,
+        id: finding.finding_id ?? `${finding.rule_id}-${index}`,
+        transactionId: txn.transaction_id ?? 'Not specified',
         rule: rule?.name ?? finding.rule_id,
         ruleExplanation: rule?.explanation ?? null,
-        severity: finding.severity.toLowerCase(),
+        severity: String(finding.severity ?? 'medium').toLowerCase(),
         description: finding.message,
-        amount: txn.amount,
+        amount: txn.amount ?? null,
         transaction: {
-          id: txn.transaction_id,
-          date: txn.date,
-          vendor: txn.vendor,
-          amount: txn.amount,
-          category: txn.category,
-          approvalStatus: txn.approval_status,
-          receipt: txn.receipt,
-          notes: txn.notes,
+          id: txn.transaction_id ?? 'Not specified',
+          date: txn.date ?? null,
+          vendor: txn.vendor ?? null,
+          amount: txn.amount ?? null,
+          category: txn.category ?? null,
+          approvalStatus: txn.approval_status ?? null,
+          receipt: txn.receipt ?? null,
+          notes: txn.notes ?? null,
         },
       }
     }),
   }
 }
+

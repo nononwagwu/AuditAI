@@ -6,11 +6,22 @@ from fastapi import FastAPI, File, HTTPException, UploadFile
 
 from app.services.audit_rules import run_audit
 from app.services.excel_parser import ExcelParserError, parse_excel
+from fastapi.middleware.cors import CORSMiddleware
 
 app = FastAPI(
     title="AuditAI API",
     description="Automated financial auditing for student organizations.",
     version="0.1.0",
+)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+    ],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
 )
 
 

@@ -1,3 +1,4 @@
+
 REQUIRED_FIELDS = [
     "transaction_id",
     "date",
@@ -9,9 +10,23 @@ REQUIRED_FIELDS = [
 ]
 
 
+def get_transaction_details(transaction: dict) -> dict:
+    """Include transaction information in transaction-level findings."""
+    return {
+        "transaction_id": transaction.get("transaction_id"),
+        "date": transaction.get("date"),
+        "vendor": transaction.get("vendor"),
+        "amount": transaction.get("amount"),
+        "category": transaction.get("category"),
+        "approval_status": transaction.get("approval_status"),
+        "receipt_attached": transaction.get("receipt_attached"),
+        "approver": transaction.get("approver"),
+        "notes": transaction.get("notes"),
+    }
+
+
 def check_missing_data(transaction: dict) -> dict | None:
     """Flag a transaction when a required field is blank or missing."""
-
     missing_fields = [
         field
         for field in REQUIRED_FIELDS
@@ -29,6 +44,7 @@ def check_missing_data(transaction: dict) -> dict | None:
         return None
 
     return {
+        **get_transaction_details(transaction),
         "rule_id": "MISSING_DATA",
         "rule_name": "Missing Data",
         "severity": "Medium",
@@ -39,7 +55,6 @@ def check_missing_data(transaction: dict) -> dict | None:
 
 def check_approval_threshold(transaction: dict) -> dict | None:
     """Flag purchases over $500 without valid approval."""
-
     amount = transaction.get("amount")
 
     if amount is None or amount <= 500:
@@ -63,15 +78,16 @@ def check_approval_threshold(transaction: dict) -> dict | None:
         reasons.append("approver name is missing")
 
     return {
+        **get_transaction_details(transaction),
         "rule_id": "APPROVAL_THRESHOLD",
         "rule_name": "Approval Threshold",
         "severity": "High",
         "message": (
             "Purchase exceeds $500 and does not meet approval requirements."
         ),
-        "transaction_id": transaction.get("transaction_id"),
         "details": reasons,
     }
+
 
 BUDGET_CAPS = {
     "food": 2600,
@@ -85,13 +101,11 @@ BUDGET_CAPS = {
 }
 
 
-
 def check_budget_caps(
     transactions: list[dict],
     budget_caps: dict[str, float] | None = None,
 ) -> list[dict]:
     """Flag categories whose cumulative spending exceeds their budget cap."""
-
     caps = BUDGET_CAPS if budget_caps is None else {
         str(category).strip().casefold(): float(limit)
         for category, limit in budget_caps.items()
@@ -143,17 +157,16 @@ RESTRICTED_VENDORS = {
 
 def check_restricted_vendor(transaction: dict) -> dict | None:
     """Flag vendors that exactly match the fictional watchlist."""
-
     vendor = str(transaction.get("vendor") or "").strip().casefold()
 
     if vendor not in RESTRICTED_VENDORS:
         return None
 
     return {
+        **get_transaction_details(transaction),
         "rule_id": "RESTRICTED_VENDOR",
         "rule_name": "Restricted Vendor Review",
         "severity": "High",
-        "transaction_id": transaction.get("transaction_id"),
         "message": (
             f"Vendor '{transaction.get('vendor')}' matches "
             "the restricted vendor watchlist."
@@ -163,7 +176,6 @@ def check_restricted_vendor(transaction: dict) -> dict | None:
 
 def check_missing_receipt(transaction: dict) -> dict | None:
     """Flag transactions with a missing or unattached receipt."""
-
     receipt = str(
         transaction.get("receipt_attached") or ""
     ).strip().casefold()
@@ -172,17 +184,16 @@ def check_missing_receipt(transaction: dict) -> dict | None:
         return None
 
     return {
+        **get_transaction_details(transaction),
         "rule_id": "MISSING_RECEIPT",
         "rule_name": "Missing Receipt",
         "severity": "Medium",
-        "transaction_id": transaction.get("transaction_id"),
         "message": "Receipt is marked no or has a blank value.",
     }
 
 
 def check_duplicate_transactions(transactions: list[dict]) -> list[dict]:
     """Flag transactions sharing the same vendor, date, and amount."""
-
     seen = {}
     findings = []
 
@@ -191,7 +202,6 @@ def check_duplicate_transactions(transactions: list[dict]) -> list[dict]:
         date = str(transaction.get("date") or "").strip()
         amount = transaction.get("amount")
 
-        # Skip transactions without enough information to compare.
         if not vendor or not date or amount is None:
             continue
 
@@ -199,10 +209,10 @@ def check_duplicate_transactions(transactions: list[dict]) -> list[dict]:
 
         if key in seen:
             findings.append({
+                **get_transaction_details(transaction),
                 "rule_id": "POSSIBLE_DUPLICATE",
                 "rule_name": "Possible Duplicate Transaction",
                 "severity": "Medium",
-                "transaction_id": transaction.get("transaction_id"),
                 "matched_transaction_id": seen[key],
                 "message": (
                     "This transaction matches an earlier transaction "
@@ -220,7 +230,6 @@ def run_audit(
     budget_caps: dict[str, float] | None = None,
 ) -> dict:
     """Run all six MVP audit rules against a batch of transactions."""
-
     findings = []
 
     for transaction in transactions:
