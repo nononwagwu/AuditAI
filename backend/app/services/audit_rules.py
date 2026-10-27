@@ -121,8 +121,14 @@ def check_budget_caps(
 
         if category not in caps or amount is None:
             continue
+        try:
+            amount = float(amount)
+        except (TypeError, ValueError):
+            continue
 
         totals[category] = totals.get(category, 0) + amount
+
+        
 
     findings = []
 
@@ -204,6 +210,10 @@ def check_duplicate_transactions(transactions: list[dict]) -> list[dict]:
 
         if not vendor or not date or amount is None:
             continue
+        try:
+            amount = float(amount)
+        except (TypeError, ValueError):
+            continue
 
         key = (vendor, date, amount)
 
@@ -259,3 +269,24 @@ def run_audit(
         "findings_count": len(findings),
         "findings": findings,
     }
+
+
+def test_run_audit_counts_flagged_transaction_only_once():
+    transaction = {
+        "transaction_id": "TXN100",
+        "date": "2026-10-21",
+        "vendor": "Campus Bookstore",
+        "category": "supplies",
+        "amount": 750.00,
+        "receipt_attached": "no",
+        "approval_status": "pending",
+        "approver": "",
+    }
+
+    result = run_audit([transaction])
+
+    assert result["total_transactions"] == 1
+    assert result["flagged_transactions"] == 1
+    assert result["passed_transactions"] == 0
+    assert result["findings_count"] >= 2
+

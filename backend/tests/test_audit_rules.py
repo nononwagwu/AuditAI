@@ -315,3 +315,94 @@ def test_run_audit_detects_category_budget_overrun():
     assert len(budget_findings) == 1
     assert budget_findings[0]["total_spending"] == 3000
     assert budget_findings[0]["over_budget_by"] == 400
+
+def test_purchase_at_500_01_without_approval_is_flagged():
+    transaction = VALID_TRANSACTION.copy()
+    transaction["amount"] = 500.01
+    transaction["approval_status"] = "pending"
+
+    result = check_approval_threshold(transaction)
+
+    assert result is not None
+    assert result["severity"] == "High"
+
+def test_budget_cap_handles_numeric_string_amount():
+    transactions = [
+        {"category": "food", "amount": "2700.00"},
+    ]
+
+    findings = check_budget_caps(transactions)
+
+    assert len(findings) == 1
+    assert findings[0]["total_spending"] == 2700.00
+def test_budget_cap_handles_invalid_amount():
+    transactions = [
+        {"category": "food", "amount": "invalid"},
+    ]
+
+    findings = check_budget_caps(transactions)
+
+    assert findings == []
+
+def test_duplicate_transactions_detects_numeric_string_amounts():
+    transactions = [
+        {
+            "transaction_id": "TXN001",
+            "vendor": "Campus Bookstore",
+            "date": "2026-10-21",
+            "amount": 100.00,
+        },
+        {
+            "transaction_id": "TXN002",
+            "vendor": "Campus Bookstore",
+            "date": "2026-10-21",
+            "amount": "100.00",
+        },
+    ]
+
+    findings = check_duplicate_transactions(transactions)
+
+    assert len(findings) == 1
+    assert findings[0]["transaction_id"] == "TXN002"
+    assert findings[0]["matched_transaction_id"] == "TXN001"
+
+
+def test_duplicate_transactions_does_not_flag_different_amounts():
+    transactions = [
+        {
+            "transaction_id": "TXN001",
+            "vendor": "Campus Bookstore",
+            "date": "2026-10-21",
+            "amount": 100.00,
+        },
+        {
+            "transaction_id": "TXN002",
+            "vendor": "Campus Bookstore",
+            "date": "2026-10-21",
+            "amount": 100.01,
+        },
+    ]
+
+    findings = check_duplicate_transactions(transactions)
+
+    assert findings == []
+
+def test_run_audit_counts_flagged_transaction_only_once():
+    transaction = {
+        "transaction_id": "TXN100",
+        "date": "2026-10-21",
+        "vendor": "Campus Bookstore",
+        "category": "supplies",
+        "amount": 750.00,
+        "receipt_attached": "no",
+        "approval_status": "pending",
+        "approver": "",
+    }
+
+    result = run_audit([transaction])
+
+    assert result["total_transactions"] == 1
+    assert result["flagged_transactions"] == 1
+    assert result["passed_transactions"] == 0
+    assert result["findings_count"] >= 2
+
