@@ -7,12 +7,25 @@ from fastapi import FastAPI, File, HTTPException, UploadFile
 from app.services.audit_rules import run_audit
 from app.services.excel_parser import ExcelParserError, parse_excel
 from fastapi.middleware.cors import CORSMiddleware
+from contextlib import asynccontextmanager
+from app.services.database import init_db, save_audit, get_audit
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    init_db()
+    yield
+
 
 app = FastAPI(
     title="AuditAI API",
     description="Automated financial auditing for student organizations.",
     version="0.1.0",
+    lifespan=lifespan,
 )
+
+
+
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
@@ -80,10 +93,20 @@ async def upload_and_audit(file: UploadFile = File(...)):
                 detail="The workbook contains no transactions.",
             )
 
-        return run_audit(
+        audit_result = run_audit(
             data["transactions"],
             budget_caps=data["budgets"],
         )
+
+        audit_id = save_audit(
+            audit_result,
+            data["transactions"],
+        )
+
+        return {
+            **audit_result,
+            "audit_id": audit_id,
+        }
 
     except ExcelParserError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -92,3 +115,17 @@ async def upload_and_audit(file: UploadFile = File(...)):
         await file.close()
         if temp_path is not None:
             temp_path.unlink(missing_ok=True)
+
+@app.get("/audit/{audit_id}")
+def retrieve_audit(audit_id: str):
+    """Retrieve a saved audit by its ID."""
+
+    audit = get_audit(audit_id)
+
+    if audit is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Audit not found.",
+        )
+
+    return audit

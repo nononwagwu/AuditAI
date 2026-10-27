@@ -106,3 +106,38 @@ def test_health_endpoint_still_works():
 
     assert response.status_code == 200
     assert response.json() == {"status": "ok"}
+
+
+def test_retrieve_saved_audit():
+    with SAMPLE_WORKBOOK.open("rb") as workbook:
+        upload_response = client.post(
+            "/audit/upload",
+            files={
+                "file": (
+                    SAMPLE_WORKBOOK.name,
+                    workbook,
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                )
+            },
+        )
+
+    assert upload_response.status_code == 200
+    audit_id = upload_response.json()["audit_id"]
+
+    response = client.get(f"/audit/{audit_id}")
+
+    assert response.status_code == 200
+
+    saved_audit = response.json()
+    assert saved_audit["audit_id"] == audit_id
+    assert "summary" in saved_audit
+    assert "transactions" in saved_audit
+    assert "findings" in saved_audit
+
+
+def test_retrieve_unknown_audit_returns_404():
+    response = client.get("/audit/unknown-audit-id")
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Audit not found."
+
