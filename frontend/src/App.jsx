@@ -1,11 +1,13 @@
 import { useCallback, useState } from 'react'
 import { fetchAuditResults } from './api/auditApi.js'
 import AuditFailedScreen from './components/AuditFailedScreen.jsx'
+import NoResultsScreen from './components/NoResultsScreen.jsx'
 import PlaceholderScreen from './components/PlaceholderScreen.jsx'
 import ProcessingScreen from './components/ProcessingScreen.jsx'
 import ResultsScreen from './components/ResultsScreen.jsx'
 import Sidebar from './components/Sidebar.jsx'
 import UploadScreen from './components/UploadScreen.jsx'
+import { useCopilotConversation } from './hooks/useCopilotConversation.js'
 
 const SCREEN_TITLES = {
   upload: 'Upload',
@@ -22,10 +24,12 @@ function App() {
   const [uploadedFile, setUploadedFile] = useState(null)
   const [auditResults, setAuditResults] = useState(null)
   const [auditError, setAuditError] = useState(null)
+  const copilot = useCopilotConversation()
 
   function handleFileSelected(file) {
     setUploadedFile(file)
     setAuditError(null)
+    copilot.reset()
     setActiveScreen('processing')
   }
 
@@ -58,12 +62,13 @@ function App() {
         )
       case 'results':
         return auditResults ? (
-          <ResultsScreen results={auditResults} onUploadAnother={() => setActiveScreen('upload')} />
-        ) : (
-          <PlaceholderScreen
-            title="Results"
-            message="No audit results yet. Upload a spreadsheet to run an audit."
+          <ResultsScreen
+            results={auditResults}
+            copilot={copilot}
+            onUploadAnother={() => setActiveScreen('upload')}
           />
+        ) : (
+          <NoResultsScreen copilot={copilot} onUpload={() => setActiveScreen('upload')} />
         )
       default:
         return <PlaceholderScreen title={SCREEN_TITLES[activeScreen]} />

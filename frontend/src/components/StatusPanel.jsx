@@ -7,6 +7,10 @@ const TONES = {
     iconWrapClass: 'bg-red-100 text-red-600',
     iconPath: 'M12 7v6m0 4h.01',
   },
+  neutral: {
+    iconWrapClass: 'bg-gray-100 text-gray-500',
+    iconPath: 'M12 16V4m0 0L7 9m5-5 5 5M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2',
+  },
 }
 
 function StatusPanel({ tone, title, message, detail, children }) {

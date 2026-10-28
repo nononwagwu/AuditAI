@@ -8,7 +8,8 @@ import {
 // consume the normalized object returned by fetchAuditResults():
 //
 // {
-//   auditId, fileName, completedAt,          // completedAt: ISO string
+//   auditId,                                 // passed to the copilot; null if the backend omits it
+//   fileName, completedAt,                   // completedAt: ISO string
 //   findings: [{
 //     id, transactionId, rule, ruleExplanation,
 //     severity,                              // 'high' | 'medium' | 'low'
@@ -25,17 +26,32 @@ import {
 // To switch to the real API: replace the mock lookup in fetchAuditResults with
 // a fetch() call, and update normalizeAuditResponse if the JSON differs.
 
-// Mock only: add ?mock=clean or ?mock=failed to the URL to preview those states.
+// Mock only: add ?mock=findings, ?mock=clean or ?mock=failed to the URL to
+// preview those states without the backend running.
 const MOCK_SCENARIOS = {
+  findings: MOCK_AUDIT_RESPONSE,
   clean: MOCK_CLEAN_AUDIT_RESPONSE,
   failed: MOCK_FAILED_AUDIT_RESPONSE,
 }
 
+// Mock only: the copilot mock (copilotApi.js) answers from the audits loaded
+// here. Remove together with that mock.
+const loadedAudits = new Map()
+
+export function getLoadedAudit(auditId) {
+  return loadedAudits.get(auditId) ?? null
+}
 
 export async function fetchAuditResults(file) {
+  const results = await requestAuditResults(file)
+  if (results.auditId) loadedAudits.set(results.auditId, results)
+  return results
+}
+
+async function requestAuditResults(file) {
   const scenario = new URLSearchParams(window.location.search).get('mock')
 
-  if (scenario === 'clean' || scenario === 'failed') {
+  if (MOCK_SCENARIOS[scenario]) {
     return normalizeAuditResponse(MOCK_SCENARIOS[scenario])
   }
 
@@ -71,7 +87,7 @@ function normalizeAuditResponse(raw, fileName = null) {
   // Handle the real FastAPI backend response.
   if (raw.total_transactions !== undefined) {
     return {
-      auditId: null,
+      auditId: raw.audit_id ?? null,
       fileName,
       completedAt: new Date().toISOString(),
       findings: (raw.findings ?? []).map((finding, index) => {
