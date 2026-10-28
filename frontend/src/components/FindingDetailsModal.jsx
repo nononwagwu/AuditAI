@@ -2,7 +2,9 @@ import { useEffect, useRef } from 'react'
 import { EMPTY_VALUE, formatCurrency, formatDate } from '../utils/format.js'
 import SeverityPill from './SeverityPill.jsx'
 
-function FindingDetailsModal({ finding, onClose }) {
+// besideCopilot: the copilot panel is open and usable alongside the modal, so
+// leave room for its docked column and don't mark the rest of the page inert.
+function FindingDetailsModal({ finding, onClose, besideCopilot = false }) {
   const closeButtonRef = useRef(null)
 
   useEffect(() => {
@@ -28,14 +30,16 @@ function FindingDetailsModal({ finding, onClose }) {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/40 p-4"
+      className={`fixed inset-0 z-50 flex items-center justify-center bg-gray-900/40 p-4 ${
+        besideCopilot ? 'lg:pr-[29rem]' : ''
+      }`}
       onClick={(event) => {
         if (event.target === event.currentTarget) onClose()
       }}
     >
       <div
         role="dialog"
-        aria-modal="true"
+        aria-modal={besideCopilot ? undefined : 'true'}
         aria-labelledby="finding-details-title"
         className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-xl bg-white shadow-xl"
       >

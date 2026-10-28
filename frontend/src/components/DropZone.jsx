@@ -57,12 +57,12 @@ function DropZone({ onFileSelected, hasError = false }) {
       </span>
       <span className="pointer-events-none mt-1 text-sm text-blue-600">or click to browse</span>
       <span className="pointer-events-none mt-3 text-xs text-gray-500">
-        Supports .xlsx and .xls files (max 10MB)
+        Supports .xlsx files (max 10MB)
       </span>
       <input
         ref={inputRef}
         type="file"
-        accept=".xlsx,.xls"
+        accept=".xlsx"
         className="hidden"
         onChange={handleInputChange}
       />
